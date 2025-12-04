@@ -1,0 +1,487 @@
+---
+title: "Correction_Factor"
+output: html_document
+date: "2025-08-24"
+---
+
+#This section is for importing TSV files from EcoTaxa and checking to debug them. There are two main EcoTaxa projects that are being imported and combined into one combined_df and one project used for comparison called Correction Factor
+```{r import zip, include=FALSE}
+library(dplyr)
+
+# Define paths
+zip_file <- "/Volumes/Seagate/EcoTaxa_Test/Ecotaxa.zip"
+extracted_dir <- "path/to/R_Work/EcoTaxa_Test"  # <-- Replace with actual path
+
+# Create output directory if needed
+if (!dir.exists(extracted_dir)) {
+  dir.create(extracted_dir, recursive = TRUE)
+}
+
+# Unzip the files
+unzip(zip_file, exdir = extracted_dir)
+
+# List .tsv files
+tsv_files <- list.files(extracted_dir, pattern = "\\.tsv$", full.names = TRUE)
+
+# Define columns to force as character
+force_char_cols <- c("sample_ship", "sample_stationid")
+
+# Read and coerce selected columns to character if they exist
+tsv_data <- lapply(tsv_files, function(file) {
+  df <- read.delim(file, header = TRUE, sep = "\t", stringsAsFactors = FALSE)
+  
+  # Force listed columns to character if present
+  for (col in force_char_cols) {
+    if (col %in% names(df)) {
+      df[[col]] <- as.character(df[[col]])
+    }
+  }
+
+  df$source_file <- basename(file)  # Optional: tag rows with source file
+  df
+})
+
+# Combine safely
+combined_df_1 <- bind_rows(tsv_data)
+
+# View result
+head(combined_df_1)
+```
+```{r debug tsv check, include=FALSE}
+# Inspect number of columns and column names
+tsv_data <- lapply(tsv_files, function(file) {
+  df <- read.delim(file, header = TRUE, sep = "\t")
+  list(
+    file = file,
+    ncol = ncol(df),
+    colnames = colnames(df),
+    data = df
+  )
+})
+
+# Print column info for each file
+for (item in tsv_data) {
+  cat("File:", item$file, "\n")
+  cat("Number of columns:", item$ncol, "\n")
+  cat("Column names:", paste(item$colnames, collapse = ", "), "\n\n")
+}
+
+```
+```{r import Aug-Sept zip, include=FALSE}
+# Define the path to your zip file
+zip_file <- "/Volumes/Seagate/Aug_Sept/Aug_Sept.zip"
+extracted_dir <- "path/to/R_Work/EcoTaxa_Test"  # <-- Replace with actual path
+
+# Create output directory if needed
+if (!dir.exists(extracted_dir)) {
+  dir.create(extracted_dir, recursive = TRUE)
+}
+
+# Unzip the files
+unzip(zip_file, exdir = extracted_dir)
+
+# List .tsv files
+tsv_files <- list.files(extracted_dir, pattern = "\\.tsv$", full.names = TRUE)
+
+# Define columns to force as character
+force_char_cols <- c("sample_ship", "sample_stationid")
+
+# Read and coerce selected columns to character if they exist
+tsv_data <- lapply(tsv_files, function(file) {
+  df <- read.delim(file, header = TRUE, sep = "\t", stringsAsFactors = FALSE)
+  
+  # Force listed columns to character if present
+  for (col in force_char_cols) {
+    if (col %in% names(df)) {
+      df[[col]] <- as.character(df[[col]])
+    }
+  }
+
+  df$source_file <- basename(file)  # Optional: tag rows with source file
+  df
+})
+
+# Combine safely
+combined_df_2 <- bind_rows(tsv_data)
+
+# View result
+head(combined_df_2)
+```
+```{r combine both df together, include=FALSE}
+combined_df <- rbind(combined_df_1, combined_df_2)
+combined_df$object_date[combined_df$object_date == as.Date("2024-02-05")] <- as.Date("2025-02-05")
+combined_df$object_date[combined_df$object_date == as.Date("2024-03-12")] <- as.Date("2025-03-12")
+# Get unique dates
+unique_dates <- unique(combined_df$object_date)
+
+# Count them
+n_unique_dates <- length(unique_dates)
+
+# Print the count
+print(n_unique_dates)
+
+# Print the unique dates
+print(unique_dates)
+```
+```{r setup, include=FALSE}
+# Define the path to your zip file
+zip_file <- "/Volumes/Erin_Drive/Correction.zip"
+
+# Define the path where you want to extract (Correction_Factor directory in R_Work)
+extracted_dir <- "path/to/R_Work/Correction_Factor"
+
+# Check if the directory exists, if not, create it
+if (!dir.exists(extracted_dir)) {
+  dir.create(extracted_dir, recursive = TRUE)
+}
+
+# Extract all files from the zip to that directory
+unzip(zip_file, exdir = extracted_dir)
+
+# Optionally, list the extracted files
+extracted_files <- list.files(extracted_dir)
+# List the .tsv files in the extracted directory
+tsv_files <- list.files(extracted_dir, pattern = "\\.tsv$", full.names = TRUE)
+
+# Read each .tsv file and combine them into one data frame
+correction_df_cf <- do.call(rbind, lapply(tsv_files, function(file) {
+  read.delim(file, header = TRUE, sep = "\t")
+}))
+
+# View the combined data frame
+head(correction_df)
+print(correction_df)
+```
+
+#This section is for defining your varibles. All of this code comes from the EcoTaxa/EcoPart manuals available online
+```{r Define, include=FALSE}
+Area_mm2 <- (correction_df$object_area)*((correction_df$process_particle_pixel_size_mm)^2)
+Area_excluded_mm2 <- (correction_df$object_area_exc)*((correction_df$process_particle_pixel_size_mm)^2)
+Major_mm <- (correction_df$correction_df$object_major)*(correction_df$process_particle_pixel_size_mm)
+Minor_mm <- (correction_df$object_minor)*(correction_df$process_particle_pixel_size_mm)
+```
+```{r Plain Biovol, include=FALSE}
+Radius_circle <- sqrt(Area_mm2/pi)
+Spherical_Volume <- ((4/3)*pi*(((correction_df$object_esd/2)*correction_df$process_particle_pixel_size_mm)^3))/1000 #ESD in pixels to mm^3 divide by 1000 to convert to mL
+Biovolume <- ((Spherical_Volume*(correction_df_cf$acq_sub_part)) / (correction_df_cf$sample_tot_vol/(100^3)))
+print(Biovolume)
+```
+
+#This section is for creating the dataframe for the biovolume data and all of the ensuing biovolume calculations
+```{r Plain Biovol dataframe, include=FALSE}
+
+# Assuming correction_df already contains object_date and acq_sub_part
+Biovolume_df <- data.frame(
+  Biovolume = Biovolume,  # Replace this with your Biovolume vector
+  Date = correction_df$object_date,  # Date from object_date column
+  Fraction = correction_df$acq_sub_part, # Include acq_sub_part here
+  Volume = correction_df$sample_tot_vol,# Include sample_net_mesh here
+  Spherical_volume = Spherical_Volume,
+  Tow = correction_df$sample_net_mesh # Include sample_net_mesh here
+ )
+
+print(Biovolume_df)
+
+# Aggregate Biovolume by Date
+biovolume_by_date <- aggregate(Spherical_volume ~ Date, data = Biovolume_df, sum)
+biovolume_by_date_2 <- Biovolume_df %>% group_by(Date) %>% summarise(Biovolume_tot = sum(Spherical_volume), Date, Fraction, Volume, Tow)
+biovolume_by_date_2 <- biovolume_by_date_2 %>% mutate(biovol_conc <- if_else(Fraction == 1, Biovolume/(Volume/1000000), Biovolume*(Fraction/2)/(Volume/1000000)))
+print(biovolume_by_date_2)
+# View the result
+print(biovolume_by_date)
+```
+```{r date check, include=FALSE}
+# Get unique dates
+unique_dates <- unique(correction_df$object_date)
+
+# Count them
+n_unique_dates <- length(unique_dates)
+
+# Print the count
+print(n_unique_dates)
+
+# Print the unique dates
+print(unique_dates)
+```
+
+#This section is for getting the raw and corrected count data for both the original (og) and new EcoTaxa projects. Each type of calculation (count/bovolume etc.) will be put into its own new data frame for easier access. When graphing, be sure to call the correct dataframe created in the appropriate chunk
+```{r getting count data, include=FALSE}
+library(ggplot2)
+library(dplyr)
+library(tidyr)
+library(forcats)
+
+# Aggregate corrected counts per category and mesh, regardless of date
+object_counts <- correction_df %>%
+  filter(sample_net_mesh %in% c("200")) %>%
+  filter(!grepl("^not-living>", object_annotation_hierarchy)) %>%
+  group_by(object_date, object_annotation_category, sample_net_mesh) %>%
+  summarise(
+    n = n(),
+    acq_sub_part = first(acq_sub_part),  # assuming constant per date
+    n_cor = n * acq_sub_part,
+    .groups = "drop"
+  ) %>%
+  # Combine selected Acartia categories
+  mutate(
+    object_annotation_category = case_when(
+      object_annotation_category %in% c("Acartia", "Acartia hudsonica", "Acartia tonsa") ~ "Acartia spp.",
+      TRUE ~ object_annotation_category
+    )
+  ) %>%
+  # Combine selected Centropages categories
+  mutate(
+    object_annotation_category = case_when(
+      object_annotation_category %in% c("Centropages", "Centropages hamatus", "Centropages typicus") ~ "Centropages spp.",
+      TRUE ~ object_annotation_category
+    )
+  ) %>%
+  # Combine selected Pseudocalanus categories
+  mutate(
+    object_annotation_category = case_when(
+      object_annotation_category %in% c("Pseudocalanus", "Pseudocalanus sp.", "Pseudocalanus elongatus") ~ "Psuedocalanus spp.",
+      TRUE ~ object_annotation_category
+    )
+  ) %>%
+  # Combine selected Paracalanus categories
+  mutate(
+    object_annotation_category = case_when(
+      object_annotation_category %in% c("Paraocalanus", "Paracalanus sp.", "Paracalanus parvus") ~ "Paracalanus spp.",
+      TRUE ~ object_annotation_category
+    )
+  ) %>%
+  # Combine selected Eurytemora categories
+  mutate(
+    object_annotation_category = case_when(
+      object_annotation_category %in% c("Eurytemora affinis", "eurytemora affinis-male", "eurytemora affinis-female", "eurytemora-with-eggs") ~ "Eurytemora spp.",
+      TRUE ~ object_annotation_category
+    )
+  ) %>%
+  group_by(object_annotation_category, sample_net_mesh) %>%
+  summarise(
+    n_cor = sum(n_cor),
+    .groups = "drop"
+  )
+
+print(object_counts)
+```
+#I tried to exclude half of the sample from the og time series because usually each date has 2 scans but it doesn't seemed to have worked. NEXT STEPS: TRY TO TROUBLESHOOT THE CODE! ALSO, DOUBLE ALL OF THE COUNTS FROM THE NEW SCANS TO SEE HOW THAT COMPARES
+```{r getting count data for og time series, include=FALSE}
+library(ggplot2)
+library(dplyr)
+library(tidyr)
+library(forcats)
+
+# Step 0: Define unwanted samples
+excluded_samples <- c("02_05_2025_200_d2", "03_12_2025_200_d2", "05_22_24_200_d2", "06_04_2025_200_d2", "9_11_24_200_d2", "11_18_2024_d2")  # Replace with the samples you want to remove
+
+# Step 1: Extract sample ID from object_id
+combined_df$sample_id <- sub("(_\\d+){2}$", "", combined_df$object_id)
+
+# Step 2: Begin your pipeline
+target_dates <- as.Date(c("2025-02-05", "2025-03-12", "2025-04-22", 
+                          "2024-05-22", "2025-06-04", "2024-08-13", 
+                          "2024-09-11", "2024-11-18"))
+
+object_counts_og <- combined_df %>%
+  filter(
+    sample_net_mesh %in% c("200"),
+    object_date %in% target_dates,
+    !grepl("^not-living>", object_annotation_hierarchy),
+    !sample_id %in% excluded_samples  # Exclude unwanted samples here
+  ) %>%
+  group_by(object_date, object_annotation_category, sample_net_mesh) %>%
+  summarise(
+    n = n(),
+    acq_sub_part = first(acq_sub_part),
+    n_cor = n * acq_sub_part,
+    .groups = "drop"
+  ) %>%
+  # Combine selected Acartia categories
+  mutate(
+    object_annotation_category = case_when(
+      object_annotation_category %in% c("Acartia", "Acartia hudsonica", "Acartia tonsa") ~ "Acartia spp.",
+      TRUE ~ object_annotation_category
+    )
+  ) %>%
+  # Combine selected Centropages categories
+  mutate(
+    object_annotation_category = case_when(
+      object_annotation_category %in% c("Centropages", "Centropages hamatus", "Centropages typicus") ~ "Centropages spp.",
+      TRUE ~ object_annotation_category
+    )
+  ) %>%
+  # Combine selected Pseudocalanus categories
+  mutate(
+    object_annotation_category = case_when(
+      object_annotation_category %in% c("Pseudocalanus", "Pseudocalanus sp.", "Pseudocalanus elongatus") ~ "Psuedocalanus spp.",
+      TRUE ~ object_annotation_category
+    )
+  ) %>%
+  # Combine selected Paracalanus categories
+  mutate(
+    object_annotation_category = case_when(
+      object_annotation_category %in% c("Paracalanus", "Paracalanus sp.", "Paracalanus parvus") ~ "Paracalanus spp.",
+      TRUE ~ object_annotation_category
+    )
+  ) %>%
+  # Combine selected Eurytemora categories
+  mutate(
+    object_annotation_category = case_when(
+      object_annotation_category %in% c("Eurytemora affinis", "eurytemora affinis-male", "eurytemora affinis-female", "eurytemora-with-eggs") ~ "Eurytemora spp.",
+      TRUE ~ object_annotation_category
+    )
+  ) %>%
+  group_by(object_annotation_category, sample_net_mesh) %>%
+  summarise(
+    n_cor = sum(n_cor),
+    .groups = "drop"
+  )
+
+# Optional: remove the sample_id column if no longer needed
+combined_df$sample_id <- NULL
+
+# Print the result
+print(object_counts_og)
+
+```
+```{r comparing og and rescanned, include=FALSE}
+compare_counts_df <- full_join(
+  object_counts_og, 
+  object_counts, 
+  by = c("object_annotation_category", "sample_net_mesh"), 
+  suffix = c("_og", "_new")
+)
+
+compare_counts_df <- compare_counts_df %>%
+  mutate(
+    n_cor_og = replace_na(n_cor_og, 0),
+    n_cor_new = replace_na(n_cor_new, 0),
+    n_cor_diff = n_cor_new - n_cor_og
+  )
+
+print(compare_counts_df)
+```
+
+#Creating a plots comparings the og count data to the rescanned (new) data
+```{r scatterplot with line of best fit and R^2, include=FALSE}
+library(ggplot2)
+
+scatter_plot <- ggplot(compare_counts_df, aes(x = n_cor_new, y = n_cor_og)) +
+  geom_point(color = "blue", size = 3, alpha = 0.7) +  # scatter points
+  geom_smooth(method = "lm", se = TRUE, color = "red") +  # linear fit with confidence interval
+  labs(
+    title = "Correlation of Corrected Counts (New vs Original)",
+    x = "Corrected Count (New)",
+    y = "Corrected Count (Original)"
+  ) +
+  theme_minimal()
+
+print(scatter_plot)
+
+model <- lm(n_cor_og ~ n_cor_new, data = compare_counts_df)
+summary(model)$r.squared # This gives R²
+summary(model)
+```
+```{r stacked bar graphs by tow, include=FALSE}
+#Updated get_top_counts() function
+#This version works with n_cor already precomputed:
+
+get_top_counts <- function(object_counts, mesh = c("200", "700"), exclude_cats = c()) {
+  object_counts %>%
+    filter(sample_net_mesh %in% mesh) %>%
+    filter(!object_annotation_category %in% exclude_cats) %>%
+    group_by(sample_net_mesh) %>%
+    slice_max(order_by = n_cor, n = 10, with_ties = FALSE) %>%
+    ungroup()
+}
+
+#call the function:
+top_counts <- get_top_counts(
+  object_counts,
+  mesh = c("200"),
+  exclude_cats = c(
+    "badfocus<other", "badfocus", "bubble", "copepod carapace",
+    "dark<detritus", "detritus-flat", "detritus-green", "detritus-organic",
+    "fiber<detritus", "multiple<other", "shadow", "Macroalgae"
+  )
+)
+
+#reorder
+top_counts <- top_counts %>%
+  mutate(object_annotation_category = fct_reorder(object_annotation_category, n_cor))
+
+#create the plot
+plot_4 <- ggplot(top_counts, aes(x = object_annotation_category, y = n_cor, fill = object_annotation_category)) +
+  geom_bar(stat = "identity") +
+  labs(
+    title = "Top 10 Object Counts by Category (Corrected, Excluding Not-Living)",
+    x = "Object Annotation Category",
+    y = "Corrected Count"
+  ) +
+  scale_fill_viridis_d() +
+  theme_minimal() +
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1),
+    legend.position = "none"
+  ) +
+  facet_wrap(~ sample_net_mesh)
+
+print(plot_4)
+
+```
+
+#Josh's method
+```{r calculating area, include=FALSE}
+Area_tot = (25.5)*(15.1) #cm^2
+Area_miss = (1.5)*(15.1) #cm^2
+Area_final =  Area_tot - Area_miss #cm^2
+
+#How much is missing as a %?
+Proportion = Area_final/Area_tot
+CF = 1 - Proportion
+CF = 1 + CF
+
+compare_counts_df <- compare_counts_df %>%
+  mutate(measured_n_cor = n_cor_og * CF)
+print(compare_counts_df)
+```
+
+```{r scatterplot with line of best fit and R^2, include=FALSE}
+library(ggplot2)
+
+scatter_plot_2 <- ggplot(compare_counts_df, aes(x = n_cor_new, y = measured_n_cor)) +
+  geom_point(color = "blue", size = 3, alpha = 0.7) +  # scatter points
+  geom_smooth(method = "lm", se = TRUE, color = "red") +  # linear fit with confidence interval
+  labs(
+    title = "Correlation of Corrected Counts (New vs Original)",
+    x = "Corrected Count (New)",
+    y = "Corrected Count (Measured)"
+  ) +
+  theme_minimal()
+
+print(scatter_plot_2)
+
+model_2 <- lm(measured_n_cor ~ n_cor_new, data = compare_counts_df)
+summary(model_2)$r.squared # This gives R²
+summary(model_2)
+```
+```{r scatterplot with line of best fit and R^2, include=FALSE}
+library(ggplot2)
+
+scatter_plot_3 <- ggplot(compare_counts_df, aes(x = measured_n_cor, y = n_cor_og)) +
+  geom_point(color = "blue", size = 3, alpha = 0.7) +  # scatter points
+  geom_smooth(method = "lm", se = TRUE, color = "red") +  # linear fit with confidence interval
+  labs(
+    title = "Correlation of Corrected Counts (New vs Original)",
+    x = "Corrected Count (Measured)",
+    y = "Count (Original)"
+  ) +
+  theme_minimal()
+
+print(scatter_plot_3)
+
+model_3 <- lm(n_cor_og ~ measured_n_cor, data = compare_counts_df)
+summary(model_3)$r.squared # This gives R²
+summary(model_3)
+```
